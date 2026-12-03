@@ -6,11 +6,12 @@
 ![Google Sheets](https://img.shields.io/badge/Google%20Sheets-34A853?logo=googlesheets&logoColor=white)
 ![Gmail: read-only](https://img.shields.io/badge/Gmail-read--only-EA4335?logo=gmail&logoColor=white)
 ![Setup: about 10 minutes](https://img.shields.io/badge/setup-about%2010%20min-1f5fbf)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ![The expenseit dashboard, showing monthly spending by category (invented sample data)](docs/dashboard.png)
 <sub>Dashboard screenshot uses invented sample data.</sub>
 
-expenseit runs entirely inside your own Google account as an Apps Script attached to a Google Sheet.
+expenseit is open source (MIT) and runs entirely inside your own Google account as an Apps Script attached to a Google Sheet.
 It only *reads* Gmail (scope `gmail.readonly`); it never labels, moves, sends or deletes mail,
 and nothing leaves your account.
 
@@ -53,3 +54,6 @@ Prefer a standalone script that isn't bound to the sheet? See [standalone/QUICKS
 - **Foreign currency**: if the email shows the SGD actually charged (Stripe's "Charged S$…"), that is used. Otherwise the SGD column uses your Config rate and is flagged approximate.
 - **Duplicates**: when a payment app (ShopBack Pay, PayPal…) sends its own receipt for something the merchant also receipted (same SGD amount within a day), the payment-app row is unticked and flagged. **Prepayment** invoices are left out of totals since a final invoice usually follows.
 - Anything with a flag in **Flags** is worth a glance; the dashboard's "Need a look" tile filters to them.
+
+## License
+[MIT](LICENSE). Use it, change it, share it.
