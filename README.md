@@ -1,4 +1,4 @@
-# Gmail Receipt Organizer — setup (about 10 minutes)
+#expenseit: Gmail receipts to Google Sheets expense tracker (about 10 mins)
 
 Runs entirely inside your own Google account as an Apps Script attached to a Google Sheet.
 It only *reads* Gmail (scope `gmail.readonly`); it never labels, moves, sends or deletes mail,
