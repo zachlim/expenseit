@@ -1,5 +1,5 @@
 /**
- * Gmail Receipt Organizer — Google Apps Script, bound to a Google Sheet.
+ * expenseit (Gmail receipt organizer) — Google Apps Script, bound to a Google Sheet.
  *
  * Scans Gmail (read-only) for receipts/invoices, extracts merchant, date,
  * amount and currency, classifies each by category, and writes one row per
@@ -1238,7 +1238,7 @@ function fillChunk_() {
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Dashboard')
-    .setTitle('Receipts dashboard')
+    .setTitle('expenseit dashboard')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
