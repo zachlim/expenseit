@@ -1,0 +1,14 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# clasp (local Apps Script CLI config, holds script IDs and auth)
+.clasp.json
+.clasprc.json
+
+# Local data exports, never commit spending data
+*.csv
+all.json
+work/*.json

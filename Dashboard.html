@@ -1,0 +1,790 @@
+<title>Receipt Ledger</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one ledger column — summary strip, monthly stack, category split + pivot, then the receipt list. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #18212d; --ink-2: #5b6676; --line: #e3e7ed; --accent: #1f5fbf;
+  --chip: #eef2f8; --warn-bg: #fff4dc; --warn-ink: #7a4b00; --mute-bg: #eceef2;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647; --other:#a3abb6;
+  --f-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161c; --panel: #1a2029; --ink: #e8ecf2; --ink-2: #9aa5b4; --line: #2b3340; --accent: #6ea4f2;
+  --chip: #222a36; --warn-bg: #3a2e12; --warn-ink: #f3cf85; --mute-bg: #232a34;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; --other:#5d6776;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #12161c; --panel: #1a2029; --ink: #e8ecf2; --ink-2: #9aa5b4; --line: #2b3340; --accent: #6ea4f2;
+  --chip: #222a36; --warn-bg: #3a2e12; --warn-ink: #f3cf85; --mute-bg: #232a34;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263; --other:#5d6776;
+  color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5; margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+h1 { font-family: var(--f-display); font-weight: 600; font-size: 28px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-family: var(--f-display); font-weight: 500; font-size: 16px; margin: 0 0 12px; }
+.sub { color: var(--ink-2); margin: 2px 0 0; }
+.banner { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--chip); padding: 3px; border-radius: 8px; }
+.seg button { border: 0; background: transparent; color: var(--ink-2); font: 500 13px var(--f-body); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.stat { background: var(--panel); padding: 14px 16px; min-width: 0; }
+.stat .k { font-size: 12px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
+.stat .v { font-family: var(--f-mono); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.stat .v small { font-size: 13px; color: var(--ink-2); }
+.stat .v small.t { font-family: var(--f-body); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+#chart svg, #iv-chart svg { display: block; width: 100%; height: auto; }
+#chart text, #iv-chart text { fill: var(--ink-2); font: 11px var(--f-mono); }
+.grid-l { stroke: var(--line); }
+.bar-hit { fill: transparent; cursor: pointer; }
+.bar-hit:hover + g rect, .bar-col.sel rect { opacity: 1; }
+.bar-col.dim rect { opacity: .35; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; padding: 8px 10px; border-radius: 6px; z-index: 5; max-width: 240px; }
+.tip b { font-family: var(--f-mono); font-weight: 500; }
+.cats { display: grid; gap: 8px; }
+.cat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; border: 0; background: none; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.cat:hover, .cat[aria-pressed="true"] { background: var(--chip); }
+.cat .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat .amt { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.cat .track { grid-column: 1 / -1; height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; }
+.cat .fill { height: 100%; border-radius: 3px; }
+.scroll { overflow-x: auto; }
+.list-box { max-height: 560px; overflow-y: auto; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { font-weight: 500; color: var(--ink-2); font-size: 12px; position: sticky; top: 0; background: var(--panel); }
+td.num, th.num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+tr.total td { font-weight: 600; }
+tr.excl td { color: var(--ink-2); }
+tr.excl td.num { text-decoration: line-through; }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--ink-2); }
+.pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.pill.mute { background: var(--mute-bg); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.filters select, .filters input { font: 13px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.filters input { flex: 1 1 180px; min-width: 0; }
+.filters .count { color: var(--ink-2); font-size: 12px; margin-left: auto; }
+.linkbtn { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { border: 0; background: none; color: var(--ink-2); font: 500 14px var(--f-body); padding: 8px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.view { display: grid; gap: 20px; min-width: 0; }
+.note { color: var(--ink-2); font-size: 12px; margin: 10px 0 0; }
+.filters input[type="checkbox"] { flex: none; margin: 0; }
+.filters label { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+td.subj { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+tr.nc td.num.amt { text-decoration: line-through; color: var(--ink-2); }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .cat .fill { transition: width .3s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Receipt Ledger</h1>
+      <p class="sub" id="subtitle">Receipts found in Gmail, totalled in SGD</p>
+    </div>
+    <div class="seg" id="years" role="group" aria-label="Year"></div>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="Dashboard view">
+    <button type="button" role="tab" id="tab-spend" data-view="spend" aria-selected="true" aria-controls="view-spend">Spending</button>
+    <button type="button" role="tab" id="tab-inv" data-view="inv" aria-selected="false" aria-controls="view-inv">Investments &amp; dividends</button>
+  </nav>
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="view" id="view-spend" role="tabpanel" aria-labelledby="tab-spend">
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><div class="k">Spent</div><div class="v" id="st-total">–</div></div>
+    <div class="stat"><div class="k">Receipts</div><div class="v" id="st-count">–</div></div>
+    <div class="stat"><div class="k">Monthly average</div><div class="v" id="st-avg">–</div></div>
+    <div class="stat"><div class="k">Need a look</div><div class="v" id="st-review">–</div></div>
+  </section>
+
+  <section class="panel">
+    <h2 id="chart-title">Spending by month</h2>
+    <div id="chart"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="panel">
+      <h2>By category</h2>
+      <div class="cats" id="cats"></div>
+    </section>
+    <section class="panel">
+      <h2>Month × category</h2>
+      <div class="scroll" id="pivot"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Receipts</h2>
+    <div class="filters">
+      <select id="f-cat" aria-label="Category"></select>
+      <select id="f-month" aria-label="Month"></select>
+      <select id="f-flag" aria-label="Status">
+        <option value="">All statuses</option>
+        <option value="review">Needs a look</option>
+        <option value="excl">Left out of totals</option>
+      </select>
+      <input id="f-q" type="search" placeholder="Search merchant" aria-label="Search merchant">
+      <span class="count" id="f-count"></span>
+    </div>
+    <div class="scroll list-box"><table id="list"></table></div>
+  </section>
+  </div>
+
+  <div class="view" id="view-inv" role="tabpanel" aria-labelledby="tab-inv" hidden>
+    <section class="stats" aria-label="Investment summary">
+      <div class="stat"><div class="k">Put in</div><div class="v" id="iv-in">–</div></div>
+      <div class="stat"><div class="k">Taken out</div><div class="v" id="iv-out">–</div></div>
+      <div class="stat"><div class="k">Dividends, net of tax</div><div class="v" id="iv-div">–</div></div>
+      <div class="stat"><div class="k">Amount not read</div><div class="v" id="iv-miss">–</div></div>
+    </section>
+
+    <section class="panel">
+      <h2 id="iv-chart-title">Money in and out by month</h2>
+      <div id="iv-chart"></div>
+      <div class="legend" id="iv-legend"></div>
+      <p class="note">Each transfer is counted once: completed deposits and withdrawals, robo-advisor transaction emails and bond applications. "Submitted", "processing", failed and statement emails are listed below but not added up.</p>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>By platform</h2>
+        <div class="scroll" id="iv-plat"></div>
+      </section>
+      <section class="panel">
+        <h2>By kind of email</h2>
+        <div class="scroll" id="iv-kinds"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Investment emails</h2>
+      <div class="filters">
+        <select id="i-plat" aria-label="Platform"></select>
+        <select id="i-kind" aria-label="Kind"></select>
+        <label><input type="checkbox" id="i-large" checked> Count amounts over S$20k</label>
+        <span class="count" id="i-count"></span>
+      </div>
+      <div class="scroll list-box"><table id="i-list"></table></div>
+    </section>
+  </div>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+(function () {
+  // Categories with a fixed colour slot; colour follows the category, never its rank.
+  var SLOTS = { 'Transport': 1, 'Food & Dining': 2, 'Shopping': 3, 'Groceries': 4,
+    'Digital Subscriptions': 5, 'Travel': 6, 'Software & SaaS': 7, 'Health & Medical': 8 };
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var state = { year: null, cat: '', month: '', flag: '', q: '' };
+  var ALL = [], VIEW = 'spend', IS_SAMPLE = false, SPEND_SUB = '';
+
+  function colorOf(cat) { return SLOTS[cat] ? 'var(--s' + SLOTS[cat] + ')' : 'var(--other)'; }
+  function stackKey(cat) { return SLOTS[cat] ? cat : 'Other'; }
+  function fmt(n) { return (n < 0 ? '−' : '') + 'S$' + Math.abs(n).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmt0(n) { return 'S$' + Math.round(n).toLocaleString('en-SG'); }
+  // Why a row is not counted, in plain words, from its Flags.
+  function outReason(r) {
+    var f = String(r.flags || ''), m;
+    if (/delivery notice/.test(f)) return 'delivery notice; the order is counted from its payment email';
+    if ((m = f.match(/likely duplicate of ([^;]+)/))) return 'duplicate of ' + m[1].trim();
+    if (/likely duplicate/.test(f)) return 'duplicate of a receipt already counted';
+    if (/investment statement/.test(f)) return 'investment statement, not spending';
+    if (/investment or transfer/.test(f) || r.cat === 'Investments & Transfers') return 'investment or transfer, not spending';
+    if (/not a receipt/.test(f)) return 'not a receipt';
+    if (/looks wrong/.test(f)) return 'amount looks wrong, please check';
+    if (/check email|amount only in PDF|no amount/.test(f)) return 'no amount yet';
+    if (r.sgd == null) return 'no amount';
+    return f ? f.split(';')[0] : 'unticked in the sheet';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function counted(r) { return r.inc && r.sgd != null; }
+  function needsLook(r) { return /needs category|guessed|no labelled amount|looks wrong|PDF|no FX/.test(r.flags || ''); }
+
+  // ── Sample data (prototype only). Invented receipts, not anyone's real spending. ──
+  function sampleData() {
+    var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    var M = [
+      ['Grab', 'Transport', 9, 12, 32], ['TADA', 'Transport', 4, 10, 24], ['GrabFood', 'Food & Dining', 6, 14, 45],
+      ['foodpanda', 'Food & Dining', 2, 18, 40], ['FairPrice', 'Groceries', 3, 30, 140], ['RedMart', 'Groceries', 1, 60, 160],
+      ['Shopee', 'Shopping', 3, 9, 90], ['Lazada', 'Shopping', 1, 15, 220], ['Apple', 'Digital Subscriptions', 2, 4.98, 15.98],
+      ['Netflix', 'Digital Subscriptions', 1, 19.98, 19.98], ['Singtel', 'Utilities & Telco', 1, 45, 70], ['SP Group', 'Utilities & Telco', 1, 80, 160],
+      ['Raffles Medical', 'Health & Medical', 0.4, 40, 180], ['Guardian', 'Health & Medical', 0.6, 8, 45],
+      ['OpenAI', 'Software & SaaS', 1, 26.5, 26.5], ['Figma', 'Software & SaaS', 0.5, 20, 20], ['Shell', 'Car & Motoring', 0.8, 60, 110],
+      ['Urban Company', 'Home Services', 0.4, 70, 120], ['Golden Village', 'Entertainment', 0.5, 13, 40]
+    ];
+    var out = [], now = new Date(2026, 10, 28);
+    for (var y = 2025; y <= 2026; y++) for (var m = 0; m < 12; m++) {
+      if (new Date(y, m, 1) > now) break;
+      M.forEach(function (x) {
+        var n = Math.floor(x[2] + rnd()); if (rnd() < x[2] % 1) n++;
+        for (var i = 0; i < n; i++) {
+          var day = 1 + Math.floor(rnd() * 27), amt = Math.round((x[3] + rnd() * (x[4] - x[3])) * 100) / 100;
+          var flags = rnd() < 0.04 ? 'amount guessed — please check' : '';
+          out.push({ d: new Date(y, m, day).toISOString(), y: y, m: m + 1, merchant: x[0], cat: x[1], type: 'Receipt', cur: 'SGD', amt: amt, sgd: amt, inc: true, flags: flags, link: '' });
+        }
+      });
+      if (m === 5 || m === 11 || (y === 2026 && m === 9)) {
+        var hotel = Math.round((420 + rnd() * 600) * 100) / 100;
+        out.push({ d: new Date(y, m, 8).toISOString(), y: y, m: m + 1, merchant: 'Agoda', cat: 'Travel', type: 'Receipt', cur: 'SGD', amt: hotel, sgd: hotel, inc: true, flags: '', link: '' });
+        out.push({ d: new Date(y, m, 12).toISOString(), y: y, m: m + 1, merchant: 'Sixt', cat: 'Travel', type: 'Invoice', cur: 'EUR', amt: 240, sgd: 360, inc: true, flags: 'SGD is approximate (Config FX rate)', link: '' });
+        out.push({ d: new Date(y, m, 2).toISOString(), y: y, m: m + 1, merchant: 'Sixt', cat: 'Travel', type: 'Prepayment', cur: 'EUR', amt: 240, sgd: 360, inc: false, flags: 'prepayment — left out of totals', link: '' });
+      }
+    }
+    out.push({ d: new Date(2026, 10, 10).toISOString(), y: 2026, m: 11, merchant: 'ShopBack', cat: 'Uncategorised', type: 'Receipt', cur: 'SGD', amt: 16.42, sgd: 16.42, inc: false, flags: 'needs category; via shopback; likely duplicate of TADA receipt', link: '' });
+    out.push({ d: new Date(2026, 9, 3).toISOString(), y: 2026, m: 10, merchant: 'Kopi Corner', cat: 'Uncategorised', type: 'Receipt', cur: 'SGD', amt: 6.8, sgd: 6.8, inc: true, flags: 'needs category', link: '' });
+    out.push({ d: new Date(2026, 8, 14).toISOString(), y: 2026, m: 9, merchant: 'Shopee', cat: 'Shopping', type: 'Refund', cur: 'SGD', amt: -24.9, sgd: -24.9, inc: true, flags: '', link: '' });
+    return out.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+  }
+
+  function start(rows, isSample) {
+    // Rebuild year/month from the date if the sheet sent something unusable.
+    rows.forEach(function (r) {
+      var d = new Date(r.d);
+      if (!(r.m >= 1 && r.m <= 12) && !isNaN(d)) r.m = d.getMonth() + 1;
+      if (!(r.y > 2000) && !isNaN(d)) r.y = d.getFullYear();
+      // A stale "needs category" note on a row that now has a category.
+      if (r.cat !== 'Uncategorised' && r.flags) r.flags = String(r.flags).replace(/;?\s*needs category/g, '').replace(/^;\s*/, '');
+    });
+    rows = rows.filter(function (r) { return r.m >= 1 && r.m <= 12 && r.y > 2000; });
+    ALL = rows.slice().sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+    if (isSample) {
+      var b = document.getElementById('banner');
+      b.textContent = 'Prototype with invented sample data. In the real app this page reads the Receipts tab of your Google Sheet.';
+      b.hidden = false;
+    }
+    IS_SAMPLE = isSample;
+    buildYears(ALL);
+    document.getElementById('years').addEventListener('click', function (e) {
+      var y = e.target.getAttribute('data-y'); if (!y) return;
+      state.year = Number(y); state.month = ''; renderActive();
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+      b.addEventListener('click', function () { switchView(b.getAttribute('data-view')); });
+    });
+    initInvControls();
+    ['f-cat', 'f-month', 'f-flag'].forEach(function (id) {
+      document.getElementById(id).addEventListener('change', function (e) { state[id.slice(2)] = e.target.value; render(); });
+    });
+    document.getElementById('f-q').addEventListener('input', function (e) { state.q = e.target.value.toLowerCase(); renderList(); });
+    if (!ALL.length) {
+      document.getElementById('subtitle').textContent = 'No receipts yet. In the sheet, choose Receipts → Scan Gmail now.';
+    }
+    render();
+  }
+
+  function buildYears(rows) {
+    var years = uniq(rows.map(function (r) { return r.y; })).sort().reverse();
+    if (years.indexOf(state.year) < 0) state.year = years[0] || null;
+    document.getElementById('years').innerHTML = years.map(function (y) { return '<button type="button" data-y="' + y + '">' + y + '</button>'; }).join('');
+  }
+  function markYears() {
+    Array.prototype.forEach.call(document.querySelectorAll('#years button'), function (b) {
+      b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-y')) === state.year));
+    });
+  }
+  function renderActive() { if (VIEW === 'inv') renderInv(); else render(); }
+
+  function uniq(a) { var s = {}; return a.filter(function (x) { return s[x] ? false : (s[x] = true); }); }
+  function yearRows() { return ALL.filter(function (r) { return r.y === state.year; }); }
+
+  function render() {
+    markYears();
+    var rows = yearRows(), c = rows.filter(counted);
+    var total = c.reduce(function (s, r) { return s + r.sgd; }, 0);
+    var months = uniq(rows.map(function (r) { return r.m; })).length || 1;
+    document.getElementById('st-total').textContent = fmt0(total);
+    document.getElementById('st-count').textContent = rows.length.toLocaleString('en-SG');
+    document.getElementById('st-avg').innerHTML = fmt0(total / months) + ' <small>/ ' + months + ' mo</small>';
+    var review = rows.filter(needsLook).length;
+    document.getElementById('st-review').innerHTML = review ? review + ' <small><button type="button" class="linkbtn" id="show-review">show</button></small>' : '0';
+    var sr = document.getElementById('show-review');
+    if (sr) sr.addEventListener('click', function () { state.flag = 'review'; document.getElementById('f-flag').value = 'review'; renderList(); document.getElementById('list').scrollIntoView({ behavior: 'smooth' }); });
+    document.getElementById('chart-title').textContent = 'Spending by month, ' + state.year;
+    renderChart(c); renderCats(c); renderPivot(c); renderFilters(rows); renderList();
+  }
+
+  function renderChart(c) {
+    var keys = Object.keys(SLOTS).concat(['Other']);
+    var by = []; for (var i = 0; i < 12; i++) by.push({});
+    c.forEach(function (r) { if (r.sgd > 0) { var k = stackKey(r.cat); by[r.m - 1][k] = (by[r.m - 1][k] || 0) + r.sgd; } });
+    var totals = by.map(function (o) { return Object.keys(o).reduce(function (s, k) { return s + o[k]; }, 0); });
+    var max = Math.max.apply(null, totals.concat([1]));
+    var step = niceStep(max / 4), top = Math.ceil(max / step) * step;
+    var W = 720, H = 260, L = 56, R = 8, T = 10, B = 26, pw = (W - L - R) / 12, bw = Math.min(34, pw * 0.62);
+    var y = function (v) { return T + (H - T - B) * (1 - v / top); };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Stacked bars of monthly spending by category">';
+    for (var g = 0; g <= top + 0.001; g += step) {
+      s += '<line class="grid-l" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '"/>';
+      s += '<text x="' + (L - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + fmt0(g) + '</text>';
+    }
+    by.forEach(function (o, m) {
+      var x = L + pw * m + (pw - bw) / 2, acc = 0;
+      var cls = 'bar-col' + (state.month ? (Number(state.month) === m + 1 ? ' sel' : ' dim') : '');
+      s += '<rect class="bar-hit" data-m="' + (m + 1) + '" x="' + (L + pw * m) + '" y="' + T + '" width="' + pw + '" height="' + (H - T - B) + '"/>';
+      s += '<g class="' + cls + '" pointer-events="none">';
+      var present = keys.filter(function (k) { return o[k]; });
+      present.forEach(function (k, idx) {
+        var h = (H - T - B) * o[k] / top, yy = y(acc + o[k]);
+        var gap = idx < present.length - 1 ? 2 : 0;
+        var isTop = idx === present.length - 1;
+        s += isTop
+          ? '<path fill="' + (k === 'Other' ? 'var(--other)' : colorOf(k)) + '" d="' + roundTop(x, yy, bw, Math.max(h, 0.5), 4) + '"/>'
+          : '<rect fill="' + colorOf(k === 'Other' ? '' : k) + '" x="' + x + '" y="' + (yy + gap) + '" width="' + bw + '" height="' + Math.max(h - gap, 0.5) + '"/>';
+        acc += o[k];
+      });
+      s += '</g><text x="' + (L + pw * m + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + MONTHS[m] + '</text>';
+    });
+    s += '</svg>';
+    var el = document.getElementById('chart'); el.innerHTML = s;
+    var tip = document.getElementById('tip');
+    Array.prototype.forEach.call(el.querySelectorAll('.bar-hit'), function (h) {
+      var m = Number(h.getAttribute('data-m')), o = by[m - 1];
+      h.addEventListener('mousemove', function (e) {
+        if (!totals[m - 1]) { tip.hidden = true; return; }
+        tip.innerHTML = '<div><b>' + MONTHS[m - 1] + ' ' + state.year + '  ' + fmt(totals[m - 1]) + '</b></div>' +
+          keys.filter(function (k) { return o[k]; }).reverse().map(function (k) {
+            return '<div><span class="sw" style="background:' + (k === 'Other' ? 'var(--other)' : colorOf(k)) + '"></span>' + esc(k) + '  ' + fmt(o[k]) + '</div>';
+          }).join('');
+        tip.hidden = false;
+        tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 250) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+      });
+      h.addEventListener('mouseleave', function () { tip.hidden = true; });
+      h.addEventListener('click', function () {
+        state.month = state.month === String(m) ? '' : String(m);
+        document.getElementById('f-month').value = state.month; render();
+      });
+    });
+    document.getElementById('legend').innerHTML = keys.map(function (k) {
+      return '<span><span class="sw" style="background:' + (k === 'Other' ? 'var(--other)' : colorOf(k)) + '"></span>' + esc(k) + '</span>';
+    }).join('') + '<span>Click a month to filter the list</span>';
+  }
+
+  function roundTop(x, y, w, h, r) {
+    r = Math.min(r, h, w / 2);
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+  }
+  function niceStep(v) { var p = Math.pow(10, Math.floor(Math.log10(v || 1))), n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+
+  function catTotals(c) {
+    var t = {}; c.forEach(function (r) { t[r.cat] = (t[r.cat] || 0) + r.sgd; });
+    return Object.keys(t).map(function (k) { return [k, t[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+
+  function renderCats(c) {
+    var list = catTotals(c), total = list.reduce(function (s, x) { return s + Math.max(x[1], 0); }, 0) || 1;
+    var max = list.length ? Math.max(list[0][1], 1) : 1;
+    var el = document.getElementById('cats');
+    el.innerHTML = list.map(function (x) {
+      return '<button type="button" class="cat" data-cat="' + esc(x[0]) + '" aria-pressed="' + (state.cat === x[0]) + '">' +
+        '<span class="name"><span class="sw" style="background:' + colorOf(x[0]) + '"></span>' + esc(x[0]) + '</span>' +
+        '<span class="amt">' + fmt(x[1]) + ' <span class="pill">' + Math.round(100 * Math.max(x[1], 0) / total) + '%</span></span>' +
+        '<span class="track"><span class="fill" style="display:block;width:' + Math.max(0, 100 * x[1] / max) + '%;background:' + colorOf(x[0]) + '"></span></span></button>';
+    }).join('') || '<p class="sub">Nothing counted for this year.</p>';
+    Array.prototype.forEach.call(el.querySelectorAll('.cat'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-cat'); state.cat = state.cat === k ? '' : k;
+        document.getElementById('f-cat').value = state.cat; render();
+      });
+    });
+  }
+
+  function renderPivot(c) {
+    var cats = catTotals(c).map(function (x) { return x[0]; });
+    var grid = {}, colT = {}, months = uniq(c.map(function (r) { return r.m; })).sort(function (a, b) { return b - a; });
+    c.forEach(function (r) { var k = r.m + '|' + r.cat; grid[k] = (grid[k] || 0) + r.sgd; colT[r.cat] = (colT[r.cat] || 0) + r.sgd; });
+    var h = '<table><thead><tr><th>Month</th>' + cats.map(function (k) { return '<th class="num">' + esc(k) + '</th>'; }).join('') + '<th class="num">Total</th></tr></thead><tbody>';
+    months.forEach(function (m) {
+      var t = 0;
+      h += '<tr><td>' + MONTHS[m - 1] + '</td>' + cats.map(function (k) { var v = grid[m + '|' + k] || 0; t += v; return '<td class="num">' + (v ? fmt(v) : '·') + '</td>'; }).join('') + '<td class="num">' + fmt(t) + '</td></tr>';
+    });
+    var gt = 0;
+    h += '<tr class="total"><td>' + state.year + '</td>' + cats.map(function (k) { gt += colT[k]; return '<td class="num">' + fmt(colT[k]) + '</td>'; }).join('') + '<td class="num">' + fmt(gt) + '</td></tr></tbody></table>';
+    document.getElementById('pivot').innerHTML = months.length ? h : '<p class="sub">No receipts.</p>';
+  }
+
+  function renderFilters(rows) {
+    var cats = uniq(rows.map(function (r) { return r.cat; })).sort();
+    var fc = document.getElementById('f-cat');
+    fc.innerHTML = '<option value="">All categories</option>' + cats.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('');
+    fc.value = cats.indexOf(state.cat) >= 0 ? state.cat : (state.cat = '');
+    var ms = uniq(rows.map(function (r) { return r.m; })).sort(function (a, b) { return a - b; });
+    var fm = document.getElementById('f-month');
+    fm.innerHTML = '<option value="">All months</option>' + ms.map(function (m) { return '<option value="' + m + '">' + MONTHS[m - 1] + '</option>'; }).join('');
+    fm.value = state.month;
+  }
+
+  function renderList() {
+    var rows = yearRows().filter(function (r) {
+      if (state.cat && r.cat !== state.cat) return false;
+      if (state.month && r.m !== Number(state.month)) return false;
+      if (state.flag === 'review' && !needsLook(r)) return false;
+      if (state.flag === 'excl' && r.inc) return false;
+      if (state.q && String(r.merchant).toLowerCase().indexOf(state.q) < 0) return false;
+      return true;
+    });
+    var sum = rows.filter(counted).reduce(function (s, r) { return s + r.sgd; }, 0);
+    document.getElementById('f-count').textContent = rows.length + ' receipts · ' + fmt(sum);
+    var shown = rows.slice(0, 300);
+    document.getElementById('list').innerHTML =
+      '<thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Type</th><th class="num">Original</th><th class="num">SGD</th><th>Notes</th><th></th></tr></thead><tbody>' +
+      shown.map(function (r) {
+        var d = new Date(r.d), notes = [];
+        if (!r.inc) notes.push('<span class="pill mute">Left out: ' + esc(outReason(r)) + '</span>');
+        if (!r.inc) {}
+        else if (needsLook(r)) notes.push('<span class="pill warn">' + esc(String(r.flags).split(';')[0]) + '</span>');
+        else if (r.flags) notes.push('<span class="pill">' + esc(String(r.flags).split(';')[0]) + '</span>');
+        return '<tr class="' + (r.inc ? '' : 'excl') + '"><td class="num">' + d.getDate() + ' ' + MONTHS[d.getMonth()] + '</td><td>' + esc(r.merchant) + '</td>' +
+          '<td><span class="sw" style="background:' + colorOf(r.cat) + '"></span>' + esc(r.cat) + '</td><td>' + esc(r.type) + '</td>' +
+          '<td class="num">' + (r.cur && r.cur !== 'SGD' ? esc(r.cur) + ' ' + Number(r.amt).toFixed(2) : '') + '</td>' +
+          '<td class="num">' + (r.sgd == null ? '–' : fmt(r.sgd)) + '</td><td>' + notes.join(' ') + '</td>' +
+          '<td>' + (r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">Open email</a>' : '') + '</td></tr>';
+      }).join('') + '</tbody>' +
+      (rows.length > shown.length ? '<tfoot><tr><td colspan="8" class="sub">Showing the latest 300. Narrow the filters to see the rest.</td></tr></tfoot>' : '');
+  }
+
+  // ───────────── Investments & dividends view ─────────────
+  // Rows come from getInvestmentData() (Investments.gs): every row whose Category is
+  // "Investments & Transfers", whatever its Include tick. Each email is sorted into a
+  // kind from its subject, and only the kinds that move money once are added up.
+  var INV = null, invLoading = false;
+  var istate = { plat: '', kind: 'money', large: true };
+  // [kind, flow, subject test]. flow: in = put into investments, out = taken out,
+  // div = income, tax = withheld from income, xfer = bank transfer (direction unknown),
+  // pin / pout = "submitted" notices (counted only via their completed email), none = not money.
+  var KIND_RULES = [
+    ['Dividend', 'div', /dividend|distribution|coupon payment/i],
+    ['Withholding tax', 'tax', /withholding/i],
+    ['Statement', 'none', /statement/i],
+    ['Currency exchange', 'none', /currency exchange|fx conversion/i],
+    ['Failed deposit', 'none', /deposit (failed|unsuccessful|rejected)/i],
+    ['Deposit', 'in', /deposit (completed|successful)|funds? (have been |has been )?credited/i],
+    ['Deposit notice', 'pin', /deposit submitted|received your deposit|deposit received/i],
+    ['Withdrawal', 'out', /withdrawal (completed|successful)/i],
+    ['Withdrawal notice', 'pout', /withdrawal (submitted|request)/i],
+    ['Bond application', 'in', /savings bonds?|\bssb\b|t-?bills?|treasury bill/i],
+    ['Investment', 'in', /transaction details|units (allotted|purchased)/i],
+    ['Investment notice', 'none', /processing your .*investment|investment is set up|recurring .*(updated|set up)|investment plan/i],
+    ['Bank transfer', 'xfer', /transfer|paynow|\bfast\b|giro/i]
+  ];
+  var FLOW_LABEL = { 'in': 'Put in', out: 'Taken out', div: 'Income', tax: 'Tax on income',
+    xfer: 'Not added: direction unknown', pin: 'Not added: counted via "completed"', pout: 'Not added: counted via "completed"', none: 'Not added' };
+  var KIND_WHY = { 'Statement': 'Not added: a statement, not a transfer', 'Currency exchange': 'Not added: stays inside the account',
+    'Failed deposit': 'Not added: did not go through', 'Investment notice': 'Not added: same money as the transaction email',
+    'Marketing': 'Not added: not a transaction', 'Other notice': 'Not added' };
+  var PLAT_SLOTS = {}, FREE_SLOTS = [1, 2, 3, 5, 7, 4, 6, 8];
+  function counts(r) { return /^(in|out|div|tax)$/.test(r.flow) && r.val != null && (!r.large || istate.large); }
+
+  function platformOf(r) {
+    var s = (r.merchant + ' ' + r.from).toLowerCase();
+    if (/moomoo|futu/.test(s)) return 'moomoo';
+    if (/endowus/.test(s)) return 'Endowus';
+    if (/dbs|posb/.test(s)) return 'DBS';
+    if (/ocbc/.test(s)) return 'OCBC';
+    if (/uob/.test(s)) return 'UOB';
+    if (/syfe/.test(s)) return 'Syfe';
+    if (/stashaway/.test(s)) return 'StashAway';
+    if (/tiger/.test(s)) return 'Tiger Brokers';
+    if (/interactive ?brokers|ibkr/.test(s)) return 'IBKR';
+    return r.merchant || 'Other';
+  }
+  function kindOf(r) {
+    for (var i = 0; i < KIND_RULES.length; i++) if (KIND_RULES[i][2].test(r.subj)) return KIND_RULES[i];
+    if (/not a receipt|marketing/i.test(r.flags)) return ['Marketing', 'none'];
+    return ['Other notice', 'none'];
+  }
+  function platColor(p) {
+    if (!PLAT_SLOTS[p]) { var used = Object.keys(PLAT_SLOTS).map(function (k) { return PLAT_SLOTS[k]; });
+      var f = FREE_SLOTS.filter(function (n) { return used.indexOf(n) < 0; })[0]; PLAT_SLOTS[p] = f || 0; }
+    return PLAT_SLOTS[p] ? 'var(--s' + PLAT_SLOTS[p] + ')' : 'var(--other)';
+  }
+
+  function prepInv(rows) {
+    rows.forEach(function (r) {
+      var d = new Date(r.d);
+      if (!(r.m >= 1 && r.m <= 12) && !isNaN(d)) r.m = d.getMonth() + 1;
+      if (!(r.y > 2000) && !isNaN(d)) r.y = d.getFullYear();
+      r.subj = r.subj || ''; r.flags = r.flags || ''; r.from = r.from || '';
+      r.plat = platformOf(r);
+      var k = kindOf(r); r.kind = k[0]; r.flow = k[1];
+      r.val = r.sgd == null || isNaN(r.sgd) ? null : r.sgd;
+      r.large = /looks wrong|over S\$/i.test(r.flags);
+      r.note = '';
+    });
+    rows = rows.filter(function (r) { return r.m >= 1 && r.m <= 12 && r.y > 2000; })
+      .sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+    // A "completed" email with no amount borrows it from the matching "submitted"
+    // email (same platform and currency, up to 10 days earlier), so the transfer counts once.
+    rows.forEach(function (r) {
+      if (!((r.flow === 'in' && r.kind === 'Deposit') || r.flow === 'out') || r.val != null) return;
+      var want = r.flow === 'in' ? 'pin' : 'pout', t = new Date(r.d).getTime();
+      var p = rows.filter(function (q) {
+        var dt = t - new Date(q.d).getTime();
+        return q.flow === want && !q.used && q.val != null && q.plat === r.plat && q.cur === r.cur && dt >= 0 && dt <= 10 * 864e5;
+      }).sort(function (a, b) { return a.d < b.d ? 1 : -1; })[0];
+      if (p) { r.val = p.val; r.large = r.large || p.large; r.note = 'amount from the "' + p.subj + '" email'; p.used = true; }
+    });
+    return rows;
+  }
+
+  function sampleInv() {
+    // Invented rows for the prototype only.
+    var R = function (y, m, d, merchant, subj, cur, amt, sgd, flags) {
+      return { d: new Date(y, m - 1, d).toISOString(), y: y, m: m, merchant: merchant, type: 'Receipt', cur: cur, amt: amt, sgd: sgd, flags: flags || '', subj: subj, from: merchant, link: '' };
+    };
+    var out = [];
+    for (var m = 1; m <= 11; m++) out.push(R(2026, m, 3, 'RoboFund', 'RoboFund: Your transaction details are available', 'SGD', m % 3 ? 1000 : null, m % 3 ? 1000 : null));
+    for (m = 1; m <= 11; m++) out.push(R(2026, m, 1, 'RoboFund', 'RoboFund: Processing your SGD Cash investment today', 'SGD', 1000, 1000));
+    out.push(R(2026, 2, 10, 'BrokerApp', 'Deposit Submitted', 'SGD', 3000, 3000), R(2026, 2, 10, 'BrokerApp', 'Deposit Completed', 'SGD', 3000, 3000));
+    out.push(R(2026, 4, 5, 'BrokerApp', 'Deposit Failed', 'SGD', 8000, 8000));
+    out.push(R(2026, 3, 20, 'BrokerApp', 'Cash Dividend', 'USD', 42.1, 56.4), R(2026, 3, 20, 'BrokerApp', 'Withholding Tax', 'USD', 12.63, 16.92));
+    out.push(R(2026, 6, 20, 'BrokerApp', 'Cash Dividend', 'USD', null, null), R(2026, 6, 20, 'BrokerApp', 'Withholding Tax', 'USD', null, null));
+    out.push(R(2026, 7, 28, 'BrokerApp', 'Withdrawal Submitted', 'USD', 2500, 3225, 'SGD is approximate (Config FX rate)'), R(2026, 8, 2, 'BrokerApp', 'Withdrawal Completed', 'USD', null, null));
+    out.push(R(2026, 9, 2, 'Bank', 'Singapore Savings Bonds Application Received', 'SGD', 25002, 25002, 'amount over S$20000 looks wrong — please check'));
+    for (var d = 1; d <= 6; d++) out.push(R(2026, 5, d * 3, 'BrokerApp', 'Daily Statement of Margin Account - Securities', '', null, null));
+    out.push(R(2026, 10, 9, 'BrokerApp', 'Currency Exchange Completed', 'SGD', null, null, 'not a receipt — safe to delete this row'));
+    out.push(R(2026, 11, 20, 'ArtFund', 'New offering - Launch update', 'SGD', null, null, 'not a receipt — safe to delete this row'));
+    out.push(R(2025, 12, 4, 'RoboFund', 'RoboFund: Your transaction details are available', 'SGD', 5000, 5000));
+    return out;
+  }
+
+  function initInvControls() {
+    document.getElementById('i-plat').addEventListener('change', function (e) { istate.plat = e.target.value; renderInvList(); });
+    document.getElementById('i-kind').addEventListener('change', function (e) { istate.kind = e.target.value; renderInvList(); });
+    document.getElementById('i-large').addEventListener('change', function (e) { istate.large = e.target.checked; renderInv(); });
+  }
+
+  function switchView(v) {
+    if (v === VIEW) return;
+    var sub = document.getElementById('subtitle');
+    if (VIEW === 'spend') SPEND_SUB = sub.textContent;
+    VIEW = v;
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+      b.setAttribute('aria-selected', String(b.getAttribute('data-view') === v));
+    });
+    document.getElementById('view-spend').hidden = v !== 'spend';
+    document.getElementById('view-inv').hidden = v !== 'inv';
+    document.getElementById('tip').hidden = true;
+    if (v === 'spend') { sub.textContent = SPEND_SUB; buildYears(ALL); render(); return; }
+    sub.textContent = 'Money moved into and out of investment accounts, from Gmail notices (SGD)';
+    if (INV) { buildYears(INV); renderInv(); return; }
+    if (IS_SAMPLE) { INV = prepInv(sampleInv()); buildYears(INV); renderInv(); return; }
+    if (invLoading) return;
+    invLoading = true;
+    sub.textContent = 'Loading investment emails…';
+    google.script.run.withSuccessHandler(function (res) {
+      invLoading = false;
+      INV = prepInv(typeof res === 'string' ? JSON.parse(res) : (res || []));
+      if (VIEW !== 'inv') return;
+      sub.textContent = INV.length ? 'Money moved into and out of investment accounts, from Gmail notices (SGD)'
+        : 'No rows with the category "Investments & Transfers" yet.';
+      buildYears(INV); renderInv();
+    }).withFailureHandler(function (e) {
+      invLoading = false;
+      sub.textContent = /getInvestmentData/.test(e.message)
+        ? 'Investments need the Investments script file. Add Investments.gs in the Apps Script editor, then deploy a new version.'
+        : 'Could not read investment rows: ' + e.message;
+    }).getInvestmentData();
+  }
+
+  function sumFlow(rows, flow) { return rows.filter(function (r) { return r.flow === flow && counts(r); }).reduce(function (s, r) { return s + r.val; }, 0); }
+
+  function renderInv() {
+    if (!INV) return;
+    markYears();
+    var rows = INV.filter(function (r) { return r.y === state.year; });
+    var tin = sumFlow(rows, 'in'), tout = sumFlow(rows, 'out'), div = sumFlow(rows, 'div'), tax = sumFlow(rows, 'tax');
+    var divRows = rows.filter(function (r) { return r.flow === 'div'; });
+    var divMissing = divRows.filter(function (r) { return r.val == null; }).length;
+    document.getElementById('iv-in').textContent = fmt0(tin);
+    document.getElementById('iv-out').textContent = fmt0(tout);
+    document.getElementById('iv-div').innerHTML = divRows.length
+      ? (divMissing === divRows.length ? divRows.length + ' <small class="t">payouts, amounts not read</small>'
+        : fmt(div - tax) + (divMissing ? ' <small class="t">+' + divMissing + ' unread</small>' : ''))
+      : fmt0(0);
+    var miss = rows.filter(function (r) { return /^(in|out|div|tax)$/.test(r.flow) && r.val == null; }).length;
+    document.getElementById('iv-miss').innerHTML = miss ? miss + ' <small><button type="button" class="linkbtn" id="iv-show-miss">show</button></small>' : '0';
+    var sm = document.getElementById('iv-show-miss');
+    if (sm) sm.addEventListener('click', function () {
+      istate.kind = 'missing'; document.getElementById('i-kind').value = 'missing'; renderInvList();
+      document.getElementById('i-list').scrollIntoView({ behavior: 'smooth' });
+    });
+    document.getElementById('iv-chart-title').textContent = 'Money in and out by month, ' + state.year;
+    renderInvChart(rows); renderInvPlat(rows); renderInvKinds(rows); renderInvFilters(rows); renderInvList();
+  }
+
+  function renderInvChart(rows) {
+    var plats = uniq(rows.filter(function (r) { return (r.flow === 'in' || r.flow === 'out') && counts(r); }).map(function (r) { return r.plat; })).sort();
+    var up = [], dn = [];
+    for (var i = 0; i < 12; i++) { up.push({}); dn.push({}); }
+    rows.forEach(function (r) {
+      if (!counts(r)) return;
+      if (r.flow === 'in') up[r.m - 1][r.plat] = (up[r.m - 1][r.plat] || 0) + r.val;
+      if (r.flow === 'out') dn[r.m - 1][r.plat] = (dn[r.m - 1][r.plat] || 0) + r.val;
+    });
+    var tot = function (o) { return Object.keys(o).reduce(function (s, k) { return s + o[k]; }, 0); };
+    var maxU = Math.max.apply(null, up.map(tot).concat([0])), maxD = Math.max.apply(null, dn.map(tot).concat([0]));
+    var el = document.getElementById('iv-chart');
+    if (!maxU && !maxD) { el.innerHTML = '<p class="sub">No transfers with a readable amount this year.</p>'; document.getElementById('iv-legend').innerHTML = ''; return; }
+    var step = niceStep(Math.max(maxU, maxD) / 3), topU = Math.ceil(maxU / step) * step, topD = Math.ceil(maxD / step) * step;
+    var W = 720, H = 260, L = 78, R = 8, T = 10, B = 26, pw = (W - L - R) / 12, bw = Math.min(34, pw * 0.62);
+    var span = topU + topD, ph = H - T - B, y0 = T + ph * topU / span;
+    var y = function (v) { return y0 - ph * v / span; };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly money put into investments (up) and taken out (down), by platform">';
+    for (var g = -topD; g <= topU + 0.001; g += step) {
+      s += '<line class="grid-l" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '"' + (g === 0 ? ' style="stroke:var(--ink-2)"' : '') + '/>';
+      s += '<text x="' + (L - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + (g < 0 ? '−' : '') + fmt0(Math.abs(g)) + '</text>';
+    }
+    for (var m = 0; m < 12; m++) {
+      var x = L + pw * m + (pw - bw) / 2;
+      [[up[m], 1], [dn[m], -1]].forEach(function (pair) {
+        var o = pair[0], dir = pair[1], acc = 0;
+        var present = plats.filter(function (p) { return o[p]; });
+        present.forEach(function (p, idx) {
+          var a = y(dir * acc), b = y(dir * (acc + o[p])), top = Math.min(a, b), h = Math.max(Math.abs(b - a), 0.5);
+          var outer = idx === present.length - 1, gap = outer ? 0 : 2;
+          if (outer) {
+            var d = roundTop(x, top, bw, h, 4);
+            if (dir < 0) d = roundTop(x, -(top + h), bw, h, 4); // mirrored below
+            s += '<path fill="' + platColor(p) + '" d="' + d + '"' + (dir < 0 ? ' transform="scale(1,-1)"' : '') + '/>';
+          } else {
+            s += '<rect fill="' + platColor(p) + '" x="' + x + '" y="' + (dir > 0 ? top + gap : top) + '" width="' + bw + '" height="' + Math.max(h - gap, 0.5) + '"/>';
+          }
+          acc += o[p];
+        });
+      });
+      s += '<rect class="bar-hit" data-m="' + (m + 1) + '" x="' + (L + pw * m) + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/>';
+      s += '<text x="' + (L + pw * m + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + MONTHS[m] + '</text>';
+    }
+    el.innerHTML = s + '</svg>';
+    var tip = document.getElementById('tip');
+    Array.prototype.forEach.call(el.querySelectorAll('.bar-hit'), function (h) {
+      var mm = Number(h.getAttribute('data-m')) - 1;
+      h.addEventListener('mousemove', function (e) {
+        if (!tot(up[mm]) && !tot(dn[mm])) { tip.hidden = true; return; }
+        var line = function (o, label) {
+          if (!tot(o)) return '';
+          return '<div><b>' + label + ' ' + fmt(tot(o)) + '</b></div>' + plats.filter(function (p) { return o[p]; }).map(function (p) {
+            return '<div><span class="sw" style="background:' + platColor(p) + '"></span>' + esc(p) + '  ' + fmt(o[p]) + '</div>';
+          }).join('');
+        };
+        tip.innerHTML = '<div><b>' + MONTHS[mm] + ' ' + state.year + '</b></div>' + line(up[mm], 'Put in') + line(dn[mm], 'Taken out');
+        tip.hidden = false;
+        tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 250) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+      });
+      h.addEventListener('mouseleave', function () { tip.hidden = true; });
+    });
+    document.getElementById('iv-legend').innerHTML = plats.map(function (p) {
+      return '<span><span class="sw" style="background:' + platColor(p) + '"></span>' + esc(p) + '</span>';
+    }).join('') + '<span>Above the line: put in. Below: taken out.</span>';
+  }
+
+  function renderInvPlat(rows) {
+    var plats = uniq(rows.map(function (r) { return r.plat; })).sort();
+    var h = '<table><thead><tr><th>Platform</th><th class="num">Put in</th><th class="num">Taken out</th><th class="num">Dividends</th><th class="num">Emails</th></tr></thead><tbody>';
+    plats.forEach(function (p) {
+      var pr = rows.filter(function (r) { return r.plat === p; });
+      var di = pr.filter(function (r) { return r.flow === 'div' || r.flow === 'tax'; });
+      var dv = sumFlow(pr, 'div') - sumFlow(pr, 'tax'), dvKnown = di.some(counts);
+      h += '<tr><td><span class="sw" style="background:' + platColor(p) + '"></span>' + esc(p) + '</td>' +
+        '<td class="num">' + (sumFlow(pr, 'in') ? fmt(sumFlow(pr, 'in')) : '·') + '</td>' +
+        '<td class="num">' + (sumFlow(pr, 'out') ? fmt(sumFlow(pr, 'out')) : '·') + '</td>' +
+        '<td class="num">' + (dvKnown ? fmt(dv) : di.length ? 'not read' : '·') + '</td>' +
+        '<td class="num">' + pr.length + '</td></tr>';
+    });
+    document.getElementById('iv-plat').innerHTML = plats.length ? h + '</tbody></table>' : '<p class="sub">No investment emails this year.</p>';
+  }
+
+  function renderInvKinds(rows) {
+    var kinds = uniq(rows.map(function (r) { return r.kind; }));
+    var order = { 'in': 0, out: 1, div: 2, tax: 3, xfer: 4, pin: 5, pout: 5, none: 6 };
+    kinds.sort(function (a, b) {
+      var fa = rows.filter(function (r) { return r.kind === a; })[0].flow, fb = rows.filter(function (r) { return r.kind === b; })[0].flow;
+      return order[fa] - order[fb] || a.localeCompare(b);
+    });
+    var h = '<table><thead><tr><th>Kind</th><th class="num">Emails</th><th class="num">Added up</th><th>Counted as</th></tr></thead><tbody>';
+    kinds.forEach(function (k) {
+      var kr = rows.filter(function (r) { return r.kind === k; }), flow = kr[0].flow;
+      var c = kr.filter(counts), v = c.reduce(function (s, r) { return s + r.val; }, 0);
+      var noAmt = /^(in|out|div|tax)$/.test(flow) ? kr.filter(function (r) { return r.val == null; }).length : 0;
+      var label = /^(in|out|div|tax)$/.test(flow) ? FLOW_LABEL[flow] : (KIND_WHY[k] || FLOW_LABEL[flow]);
+      h += '<tr><td>' + esc(k) + '</td><td class="num">' + kr.length + '</td>' +
+        '<td class="num">' + (c.length ? fmt(v) : '·') + '</td>' +
+        '<td>' + esc(label) + (noAmt ? ' <span class="pill warn">' + noAmt + ' without amount</span>' : '') + '</td></tr>';
+    });
+    document.getElementById('iv-kinds').innerHTML = kinds.length ? h + '</tbody></table>' : '';
+  }
+
+  function renderInvFilters(rows) {
+    var plats = uniq(rows.map(function (r) { return r.plat; })).sort();
+    var fp = document.getElementById('i-plat');
+    fp.innerHTML = '<option value="">All platforms</option>' + plats.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('');
+    fp.value = plats.indexOf(istate.plat) >= 0 ? istate.plat : (istate.plat = '');
+    var kinds = uniq(rows.map(function (r) { return r.kind; })).sort();
+    var fk = document.getElementById('i-kind');
+    fk.innerHTML = '<option value="money">Money movements</option><option value="all">All emails</option><option value="missing">Amount not read</option>' +
+      kinds.map(function (k) { return '<option value="k:' + esc(k) + '">' + esc(k) + '</option>'; }).join('');
+    var ok = Array.prototype.some.call(fk.options, function (o) { return o.value === istate.kind; });
+    fk.value = ok ? istate.kind : (istate.kind = 'money');
+    document.getElementById('i-large').checked = istate.large;
+  }
+
+  function renderInvList() {
+    if (!INV) return;
+    var rows = INV.filter(function (r) {
+      if (r.y !== state.year) return false;
+      if (istate.plat && r.plat !== istate.plat) return false;
+      if (istate.kind === 'money' && !/^(in|out|div|tax|xfer)$/.test(r.flow)) return false;
+      if (istate.kind === 'missing' && !(/^(in|out|div|tax)$/.test(r.flow) && r.val == null)) return false;
+      if (istate.kind.indexOf('k:') === 0 && r.kind !== istate.kind.slice(2)) return false;
+      return true;
+    });
+    document.getElementById('i-count').textContent = rows.length + ' emails';
+    document.getElementById('i-list').innerHTML =
+      '<thead><tr><th>Date</th><th>Platform</th><th>Kind</th><th>Email subject</th><th class="num">Original</th><th class="num">SGD</th><th>Notes</th><th></th></tr></thead><tbody>' +
+      rows.slice(0, 300).map(function (r) {
+        var d = new Date(r.d), notes = [], c = counts(r);
+        if (/^(in|out|div|tax)$/.test(r.flow) && r.val == null) notes.push('<span class="pill warn">amount not read</span>');
+        if (r.large) notes.push('<span class="pill warn">over S$20k, check' + (istate.large ? '' : ', not added') + '</span>');
+        if (r.note) notes.push('<span class="pill">' + esc(r.note) + '</span>');
+        if (c) notes.push('<span class="pill">' + FLOW_LABEL[r.flow].toLowerCase() + '</span>');
+        else if (r.val != null && !/^(in|out|div|tax)$/.test(r.flow)) notes.push('<span class="pill mute">' + esc((r.used ? 'counted via the completed email' : (KIND_WHY[r.kind] || FLOW_LABEL[r.flow])).replace(/^Not added: /, 'not added: ')) + '</span>');
+        var val = r.val != null ? fmt((r.flow === 'out' || r.flow === 'tax' ? -1 : 1) * r.val) : '–';
+        return '<tr class="' + (c ? '' : 'nc') + '"><td class="num">' + d.getDate() + ' ' + MONTHS[d.getMonth()] + '</td>' +
+          '<td><span class="sw" style="background:' + platColor(r.plat) + '"></span>' + esc(r.plat) + '</td><td>' + esc(r.kind) + '</td>' +
+          '<td class="subj" title="' + esc(r.subj) + '">' + esc(r.subj) + '</td>' +
+          '<td class="num">' + (r.cur && r.cur !== 'SGD' && r.amt != null ? esc(r.cur) + ' ' + Number(r.amt).toFixed(2) : '') + '</td>' +
+          '<td class="num amt">' + val + '</td><td>' + notes.join(' ') + '</td>' +
+          '<td>' + (r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">Open email</a>' : '') + '</td></tr>';
+      }).join('') + '</tbody>' +
+      (rows.length > 300 ? '<tfoot><tr><td colspan="8" class="sub">Showing the latest 300.</td></tr></tfoot>' : '');
+  }
+
+  // Inside the Apps Script web app, read the sheet; anywhere else, show the sample.
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run.withSuccessHandler(function (res) { var rows = typeof res === 'string' ? JSON.parse(res) : res; if (res == null) document.getElementById('subtitle').textContent = 'The sheet returned no data.'; start(rows || [], false); })
+      .withFailureHandler(function (e) { document.getElementById('subtitle').textContent = 'Could not read the sheet: ' + e.message; })
+      .getDashboardData();
+  } else {
+    start(sampleData(), true);
+  }
+})();
+</script>
