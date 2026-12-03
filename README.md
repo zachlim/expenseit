@@ -50,10 +50,30 @@ Prefer a standalone script that isn't bound to the sheet? See [standalone/QUICKS
 - **Config** — default currency, extra search terms, and approximate FX rates to SGD (edit these to your own).
 
 ## What to expect (known limits)
-- Amounts come from the email body. **PDF-only receipts** (e.g. Sixt invoices) are listed with the attachment name and flagged "amount only in PDF".
+- Amounts come from the email body. **PDF-only receipts** (e.g. Sixt invoices) are first listed with the attachment name and flagged "amount only in PDF". *Receipts → Fill missing amounts & put spending back in* then reads the PDF's text and fills in the amount when it finds a labelled total.
 - **Foreign currency**: if the email shows the SGD actually charged (Stripe's "Charged S$…"), that is used. Otherwise the SGD column uses your Config rate and is flagged approximate.
 - **Duplicates**: when a payment app (ShopBack Pay, PayPal…) sends its own receipt for something the merchant also receipted (same SGD amount within a day), the payment-app row is unticked and flagged. **Prepayment** invoices are left out of totals since a final invoice usually follows.
 - Anything with a flag in **Flags** is worth a glance; the dashboard's "Need a look" tile filters to them.
+
+## Permissions & privacy
+
+**What the script asks for** (from `appsscript.json`):
+
+| Scope | In plain words |
+|---|---|
+| `gmail.readonly` | Read your email to find receipts. It cannot send, delete, label or move anything. |
+| `spreadsheets.currentonly` | Read and write the one Google Sheet the script is attached to. (The standalone version uses `spreadsheets`, because it opens your sheet by its ID.) |
+| `script.container.ui` | Add the **Receipts** menu to that sheet. (Bound version only.) |
+| `script.scriptapp` | Schedule its own background runs: the 1-minute scan chunks and the daily 6 AM scan. |
+| `drive.file` + `documents` | Read the text of PDF receipts (used by *Fill missing amounts*). The script copies a PDF into a temporary Google Doc in your Drive, reads it and deletes it straight away. `drive.file` only covers files the script itself creates, not the rest of your Drive. |
+
+**Where your data goes:** nowhere outside your Google account. The script runs on Google's servers as you, and its results go to your own Sheet. The code makes no calls to outside services (there is no `UrlFetchApp`), so no receipt data is sent to any third party, including the author. The dashboard is a web app that only you can open (*execute as Me, access Only myself*). The one outside request is the dashboard loading its fonts from Google Fonts.
+
+**The "unverified app" warning:** the first time you run it, Google says the app isn't verified. That's because you're installing your own copy of the script, not an app published through Google's review. To continue, click **Advanced → Go to (project name) (unsafe) → Allow**. Read the code first if you want to check what you're approving. It's all in this repo.
+
+**Revoking access:** go to [myaccount.google.com/permissions](https://myaccount.google.com/permissions), find your project (the name you gave it in Apps Script), and click **Remove access**. To stop the daily scan too, delete the triggers in the Apps Script editor (**Triggers**, the clock icon) or delete the project.
+
+**What it can't see:** it only captures spending that has a receipt or invoice in your Gmail. Cash, card payments without an emailed receipt, receipts sent to another inbox, and paper receipts are not included. Treat the totals as "spending that was emailed to you", not your full spending.
 
 ## License
 [MIT](LICENSE). Use it, change it, share it.
